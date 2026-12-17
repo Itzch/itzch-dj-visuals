@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DJ 3D Visuals, Lyric Studio &amp; Resolume Exporter</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="stage-wrap">
+    <canvas id="stage"></canvas>
+  </div>
+
+  <!-- Fullscreen Drag-and-Drop Overlay -->
+  <div id="drop-overlay" class="hidden">
+    <div class="drop-box">
+      <div class="drop-icon">⬇</div>
+      <h2>Drop DJ Logo or Audio Track Here</h2>
+      <p>Images (PNG, JPG, SVG, WebP) update 2D/3D Logo • Audio (MP3, WAV, M4A, OGG) loads Song</p>
+    </div>
+  </div>
+
+  <!-- Hidden file inputs -->
+  <input type="file" id="logo-file-input" accept="image/*" class="hidden" />
+  <input type="file" id="audio-file-input" accept="audio/*" class="hidden" />
+
+  <!-- Responsive Top Bar -->
+  <header id="top-bar" class="hud-element">
+    <div id="status-pill">
+      <span class="pulse-dot" id="beat-dot"></span>
+      <span class="brand-tag" id="brand-readout">ITZCH</span>
+      <span class="divider">•</span>
+      <span id="mode-readout">HYPER TUNNEL</span>
+      <span class="divider">•</span>
+      <span id="bpm-readout">128 BPM</span>
+      <span class="divider">•</span>
+      <span id="res-fps-readout">AUTO • 60 FPS</span>
+      <span id="rec-badge" class="rec-badge hidden">● REC <span id="rec-timer">0%</span></span>
+    </div>
+
+    <div id="top-actions">
+      <button class="top-pill-btn active" id="quick-logo-vis-btn" title="Turn Logo ON or OFF (V) — Useful for Pure Lyrics or Background Visuals">
+        👁 Logo: ON
+      </button>
+
+      <button class="top-pill-btn" id="quick-3d-btn" title="Toggle Real WebGL 3D Blender/C4D Mode (E)">
+        🧊 3D Mode: OFF
+      </button>
+
+      <button class="top-pill-btn" id="open-lyrics-btn" title="Open Audio &amp; Lyric Timing Studio (Y)">
+        🎵 Lyric Studio
+      </button>
+
+      <button class="top-pill-btn" id="upload-logo-btn" title="Upload or Drop Your Own Logo (L)">
+        📁 Change Logo
+      </button>
+
+      <div class="top-select-group" title="Output &amp; Render Resolution">
+        <span>RES</span>
+        <select id="resolution-select">
+          <option value="auto" selected>Auto (Screen)</option>
+          <option value="1280x720">720p (1280×720)</option>
+          <option value="1920x1080">1080p FHD (1920×1080)</option>
+          <option value="2560x1440">2K QHD (2560×1440)</option>
+          <option value="3840x2160">4K UHD (3840×2160)</option>
+          <option value="1080x1920">Vertical 9:16 (1080×1920)</option>
+        </select>
+      </div>
+
+      <div class="top-select-group" title="Target Frame Rate">
+        <span>FPS</span>
+        <select id="fps-select">
+          <option value="24">24 FPS</option>
+          <option value="30">30 FPS</option>
+          <option value="60" selected>60 FPS</option>
+          <option value="120">120 FPS</option>
+        </select>
+      </div>
+
+      <button class="download-cta" id="open-export-btn" title="Download Loops &amp; Overlays for Resolume Arena (D)">
+        ⬇ Download for Resolume
+      </button>
+    </div>
+  </header>
+
+  <!-- Custom Logo Setup Popover -->
+  <div id="logo-panel" class="popover-panel hud-element hidden">
+    <div class="export-header">
+      <div>
+        <h3>Custom DJ Logo Setup</h3>
+        <p>Drag &amp; drop any PNG/JPG/SVG on screen, or choose a file. Automatically builds a beveled 3D mesh too!</p>
+      </div>
+      <button class="close-btn" id="close-logo-panel-btn" title="Close">✕</button>
+    </div>
+
+    <div class="logo-upload-actions">
+      <button class="primary-export-btn" id="choose-logo-file-btn">📁 Choose Logo Image...</button>
+      <button class="secondary-export-btn" id="reset-default-logo-btn" title="Restore default ITZCH logo">↺ Reset ITZCH</button>
+    </div>
+
+    <div class="loop-options">
+      <label class="opt-label">
+        Background Removal:
+        <select id="logo-key-select">
+          <option value="auto" selected>Auto-Detect (Smart Key)</option>
+          <option value="black">Remove Black Background</option>
+          <option value="white">Remove White Background</option>
+          <option value="original">Keep Original Image &amp; Colors</option>
+        </select>
+      </label>
+      <label class="opt-label">
+        Key Threshold:
+        <input type="range" id="logo-threshold-slider" min="5" max="120" value="24" style="width:180px" />
+      </label>
+    </div>
+  </div>
+
+  <!-- Lyric & Audio Timing Studio Drawer -->
+  <div id="lyric-panel" class="popover-panel hud-element hidden">
+    <div class="export-header">
+      <div>
+        <h3>🎵 Audio &amp; Lyric Timing Studio</h3>
+        <p>Load a song, type lyrics, tap <strong>Stamp Next Line</strong> on beat, and turn the Logo ON or OFF anytime.</p>
+      </div>
+      <button class="close-btn" id="close-lyric-panel-btn" title="Close">✕</button>
+    </div>
+
+    <!-- Step 1: Song Player -->
+    <div class="export-section">
+      <span class="section-title">1. AUDIO TRACK (AUTO-REACTS WITH VISUALS)</span>
+      <div class="audio-bar">
+        <button class="pill-btn active" id="load-audio-btn">🎵 Load Audio</button>
+        <button class="pill-btn" id="audio-play-btn" disabled>▶ Play</button>
+        <button class="pill-btn" id="audio-restart-btn" disabled>⏮ 0:00</button>
+        <span id="audio-time-readout" class="mono-small">00:00.0 / 00:00.0</span>
+      </div>
+      <input type="range" id="audio-seek-slider" min="0" max="100" step="0.05" value="0" style="width:100%" disabled />
+      <div id="audio-track-name" class="track-name-label">No audio loaded (you can also trigger lyrics manually without audio)</div>
+    </div>
+
+    <!-- Step 2: Lyric Placement, Logo Visibility & Direction -->
+    <div class="export-section">
+      <span class="section-title">2. LOGO VISIBILITY, LYRIC PLACEMENT &amp; DIRECTION</span>
+      <div class="loop-options">
+        <div class="opt-label">
+          <span>Logo Visibility:</span>
+          <div style="display:flex;gap:6px;flex:1;max-width:265px;">
+            <button class="pill-btn active" id="lyric-toggle-logo-btn" style="flex:1">👁 Logo: ON</button>
+            <select id="lyric-logo-behavior" style="flex:1.2" title="How Logo behaves when a lyric line is active">
+              <option value="both" selected>Keep Logo Normal</option>
+              <option value="dim">Auto-Dim on Lyric</option>
+              <option value="hide">Auto-Hide on Lyric</option>
+            </select>
+          </div>
+        </div>
+        <label class="opt-label">
+          Screen Position:
+          <select id="lyric-pos-select">
+            <option value="bottom" selected>Bottom (Below Logo)</option>
+            <option value="center">Center Stage (Big Impact)</option>
+            <option value="behind">Behind 3D Logo (Depth Layer)</option>
+            <option value="top">Top Banner (Above Logo)</option>
+            <option value="left">Left Side</option>
+            <option value="right">Right Side</option>
+          </select>
+        </label>
+        <label class="opt-label">
+          Direction / Motion:
+          <select id="lyric-dir-select">
+            <option value="bottom-up" selected>Bottom → Up (Rise)</option>
+            <option value="top-down">Top → Down (Drop In)</option>
+            <option value="left-right">Left → Right (Slide Whip)</option>
+            <option value="right-left">Right → Left (Slide Whip)</option>
+            <option value="upside-down-flip">Upside-Down → Flip Upright</option>
+            <option value="upside-down-stay">Upside-Down Static (180° Club Style)</option>
+            <option value="vertical-lr">Vertical Text (Top-to-Bottom)</option>
+            <option value="zoom-punch">Zoom Punch (Towards Crowd)</option>
+            <option value="glitch-type">Cyber Glitch Decode</option>
+          </select>
+        </label>
+        <label class="opt-label">
+          Font, Size &amp; Color:
+          <div style="display:flex;align-items:center;gap:6px;flex:1;max-width:265px;">
+            <select id="lyric-style-select" style="flex:1.1">
+              <option value="italic" selected>Italic Speed</option>
+              <option value="bold">Bold Festival</option>
+              <option value="outline">Hollow Neon</option>
+              <option value="mono">Cyber Mono</option>
+            </select>
+            <input type="range" id="lyric-size-slider" min="24" max="130" value="62" style="width:72px" title="Lyric Font Size" />
+            <label class="color-chip" title="Lyric Text Color">
+              <input type="color" id="col-lyric" value="#ffffff" />
+            </label>
+          </div>
+        </label>
+      </div>
+    </div>
+
+    <!-- Step 3: Lyrics Input & Live Tap Timing -->
+    <div class="export-section">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span class="section-title">3. TYPE LYRICS &amp; LIVE TAP-TO-TIME</span>
+        <label style="font-size:11px;color:var(--muted);display:flex;align-items:center;gap:4px;cursor:pointer;">
+          <input type="checkbox" id="lyrics-enabled-chk" checked /> Show Lyrics
+        </label>
+      </div>
+
+      <textarea id="lyric-raw-input" rows="4" placeholder="Type or paste lyrics here (one phrase per line)...&#10;FEEL THE BASS&#10;ITZCH IN THE BUILDING&#10;HANDS IN THE AIR&#10;DROP IT NOW"></textarea>
+
+      <div class="export-actions-row">
+        <button class="secondary-export-btn" id="parse-lyrics-btn">📋 Load Lines</button>
+        <button class="primary-export-btn" id="stamp-lyric-btn" title="Stamp current audio time &amp; show next line (Enter)">
+          👇 Stamp Next Line
+        </button>
+        <button class="pill-btn" id="clear-active-lyric-btn" title="Hide current lyric for instrumental break">Clear</button>
+      </div>
+
+      <div id="lyric-cue-list" class="cue-list"></div>
+    </div>
+  </div>
+
+  <!-- Resolume Export Modal / Popover -->
+  <div id="export-panel" class="popover-panel hud-element hidden">
+    <div class="export-header">
+      <div>
+        <h3>Download for Resolume Arena</h3>
+        <p>Export WebGL 3D/2D overlays (use <strong>Add / Screen / Luma Key</strong> in Resolume) or full visual &amp; lyric videos.</p>
+      </div>
+      <button class="close-btn" id="close-export-btn" title="Close">✕</button>
+    </div>
+
+    <div class="export-section">
+      <span class="section-title">1. OUTPUT RESOLUTION &amp; FRAME RATE</span>
+      <div class="loop-options">
+        <label class="opt-label">
+          Export Resolution:
+          <select id="export-res-select">
+            <option value="current">Use Top-Bar Resolution</option>
+            <option value="1280x720">720p HD (1280×720)</option>
+            <option value="1920x1080" selected>1080p Full HD (1920×1080)</option>
+            <option value="2560x1440">2K QHD (2560×1440)</option>
+            <option value="3840x2160">4K UHD (3840×2160)</option>
+            <option value="1080x1920">Vertical 9:16 (1080×1920)</option>
+          </select>
+        </label>
+        <label class="opt-label">
+          Export Frame Rate:
+          <select id="export-fps-select">
+            <option value="24">24 FPS</option>
+            <option value="30">30 FPS</option>
+            <option value="60" selected>60 FPS (Recommended for Resolume)</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="export-section">
+      <span class="section-title">2. QUICK STILLS &amp; 3D/2D TRANSPARENT PNGS</span>
+      <div class="export-grid">
+        <button class="export-card" id="dl-transparent-hd">
+          <strong>Transparent Logo (1080p)</strong>
+          <span>Alpha PNG (supports real 3D mesh!)</span>
+        </button>
+        <button class="export-card" id="dl-transparent-4k">
+          <strong>Transparent Logo (4K)</strong>
+          <span>3840×2160 Alpha PNG • LED walls</span>
+        </button>
+        <button class="export-card" id="dl-black-hd">
+          <strong>Logo + Pure Black BG</strong>
+          <span>Selected Res PNG • Luma Key / Add</span>
+        </button>
+        <button class="export-card" id="dl-snapshot-hd">
+          <strong>Current Visual Snapshot</strong>
+          <span>Exact current scene, 3D &amp; lyrics</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="export-section">
+      <span class="section-title">3. ANIMATED VIDEO LOOP / LYRIC VIDEO</span>
+      <div class="loop-options">
+        <label class="opt-label">
+          Loop Mode:
+          <select id="export-scene-select">
+            <option value="current">Current Active Scene, 3D &amp; Lyrics</option>
+            <option value="logo_black">Logo Only (2D/3D) + Pure Black BG</option>
+          </select>
+        </label>
+        <label class="opt-label">
+          Length:
+          <select id="export-bars-select">
+            <option value="8">2 Bars (~3.8s @ 128 BPM)</option>
+            <option value="16" selected>4 Bars (~7.5s @ 128 BPM)</option>
+            <option value="32">8 Bars (~15.0s @ 128 BPM)</option>
+            <option value="64">16 Bars (~30.0s @ 128 BPM)</option>
+          </select>
+        </label>
+        <label style="font-size:11.5px;color:var(--muted);display:flex;align-items:center;gap:6px;cursor:pointer;">
+          <input type="checkbox" id="export-include-audio-chk" checked />
+          Include Loaded Song Audio in Video (uncheck for silent Resolume loop)
+        </label>
+      </div>
+
+      <div class="export-actions-row">
+        <button class="primary-export-btn" id="start-loop-export-btn">
+          🎬 Record &amp; Download Loop
+        </button>
+        <button class="secondary-export-btn" id="manual-rec-btn">
+          ● Free Record
+        </button>
+      </div>
+      <div id="export-progress-wrap" class="hidden">
+        <div class="progress-bar"><div id="export-progress-fill"></div></div>
+        <span id="export-progress-text">Recording loop... Keep tab visible</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Tabbed Bottom Floating Control Dock -->
+  <div id="control-dock" class="hud-element">
+    <!-- Dock Top Navigation Tabs + Always-On Live Actions -->
+    <div class="dock-nav">
+      <div class="dock-tabs" id="dock-tabs">
+        <button class="tab-btn active" data-tab="tab-scenes">🎬 Scenes &amp; Colors (15)</button>
+        <button class="tab-btn" data-tab="tab-3d-fx">🧊 3D Studio (12 Mats) &amp; FX</button>
+        <button class="tab-btn" data-tab="tab-audio-lyrics">🎵 Audio, BPM &amp; Lyrics</button>
+      </div>
+
+      <div class="quick-live-bar">
+        <button class="pill-btn" id="mic-btn" title="Toggle Live Mic / Line-In (M)">🎤 Mic Off</button>
+        <button class="pill-btn" id="auto-btn" title="Auto-cycle scenes (A)">Auto</button>
+        <button class="pill-btn accent" id="drop-btn" title="Trigger Bass Drop / Flash (Space)">⚡ Drop</button>
+        <button class="pill-btn" id="fullscreen-btn" title="Fullscreen (F)">⛶ Full</button>
+        <button class="pill-btn" id="hide-btn" title="Hide HUD (H)">Hide</button>
+      </div>
+    </div>
+
+    <!-- TAB 1: 15 SCENES & 14 PALETTES -->
+    <div class="dock-tab-pane" id="tab-scenes">
+      <div class="dock-row">
+        <div class="control-group">
+          <span class="group-label">SCENES</span>
+          <div class="btn-group" id="mode-buttons">
+            <button class="pill-btn resolume-pill" data-mode="logo" title="Only 2D/3D Logo + Background (Resolume Overlay)">0 Logo Only</button>
+            <button class="pill-btn active" data-mode="tunnel">1 Tunnel</button>
+            <button class="pill-btn" data-mode="grid">2 Grid</button>
+            <button class="pill-btn" data-mode="reactor">3 Reactor</button>
+            <button class="pill-btn" data-mode="lasers">4 Lasers</button>
+            <button class="pill-btn" data-mode="glitch">5 Glitch</button>
+            <button class="pill-btn" data-mode="chrome">6 Lounge</button>
+            <button class="pill-btn" data-mode="warp">7 Warp</button>
+            <button class="pill-btn" data-mode="kaleido">8 Kaleido</button>
+            <button class="pill-btn" data-mode="ledwall">9 LED Wall</button>
+            <button class="pill-btn" data-mode="matrix">Matrix</button>
+            <button class="pill-btn" data-mode="vortex">Vortex</button>
+            <button class="pill-btn" data-mode="equalizer">Festival EQ</button>
+            <button class="pill-btn" data-mode="inferno">Inferno</button>
+            <button class="pill-btn" data-mode="sacred">Sacred Geo</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dock-row">
+        <div class="control-group">
+          <span class="group-label">PALETTE (C)</span>
+          <div class="swatch-group" id="theme-buttons">
+            <button class="swatch active" data-theme="cyber" title="Cyber Cyan / Magenta" style="--s1:#00f0ff;--s2:#ff007a;"></button>
+            <button class="swatch" data-theme="techno" title="Techno Crimson / Orange" style="--s1:#ff1e3c;--s2:#ff6b00;"></button>
+            <button class="swatch" data-theme="gold" title="Club Gold / Amber" style="--s1:#ffd166;--s2:#ff7b00;"></button>
+            <button class="swatch" data-theme="mono" title="Warehouse Pure White" style="--s1:#ffffff;--s2:#8a99ad;"></button>
+            <button class="swatch" data-theme="acid" title="Acid Lime / Violet" style="--s1:#b8ff00;--s2:#9d4edd;"></button>
+            <button class="swatch" data-theme="ice" title="Ice Blue / Cobalt" style="--s1:#38bdf8;--s2:#2563eb;"></button>
+            <button class="swatch" data-theme="emerald" title="Emerald / Mint" style="--s1:#10b981;--s2:#a7f3d0;"></button>
+            <button class="swatch" data-theme="sunset" title="Neon Pink / Purple" style="--s1:#f43f5e;--s2:#a855f7;"></button>
+            <button class="swatch" data-theme="uv" title="Ultraviolet / Electric Blue" style="--s1:#7c3aed;--s2:#00d4ff;"></button>
+            <button class="swatch" data-theme="lava" title="Volcanic Red / Yellow" style="--s1:#ff2a00;--s2:#ffe600;"></button>
+            <button class="swatch" data-theme="vapor" title="Vaporwave Pink / Aqua" style="--s1:#ff71ce;--s2:#01cdfe;"></button>
+            <button class="swatch" data-theme="hacker" title="Matrix Neon Green" style="--s1:#00ff41;--s2:#008f11;"></button>
+            <button class="swatch" data-theme="royal" title="Royal Purple / Gold" style="--s1:#c084fc;--s2:#fbbf24;"></button>
+            <button class="swatch" data-theme="toxic" title="Radioactive Yellow / Lime" style="--s1:#facc15;--s2:#22c55e;"></button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="group-label">COLORS</span>
+          <div class="picker-group">
+            <label class="color-chip" title="Primary FX / Studio Rim Light 1">
+              <input type="color" id="col-primary" value="#00f0ff" />
+              <span>FX 1</span>
+            </label>
+            <label class="color-chip" title="Secondary FX / Studio Rim Light 2">
+              <input type="color" id="col-secondary" value="#ff007a" />
+              <span>FX 2</span>
+            </label>
+            <label class="color-chip" title="Logo Albedo / Fill Color">
+              <input type="color" id="col-logo" value="#ffffff" />
+              <span>Logo</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="group-label">BG</span>
+          <div class="btn-group" id="bg-presets">
+            <button class="pill-btn active" data-bg="#000000" title="Pure #000000 Black (Resolume Add/Luma Key)">Pure Black</button>
+            <button class="pill-btn" data-bg="theme" title="Dark Tinted Club Background">Dark Tint</button>
+            <button class="pill-btn" data-bg="#00ff00" title="Chroma Key Green">Green Key</button>
+            <label class="color-chip" title="Custom Background Color">
+              <input type="color" id="col-bg" value="#000000" />
+              <span>Custom</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 2: REAL WEBGL 3D STUDIO (12 MATERIALS, 11 MOTIONS, ULTRA-SLOW SPEED) & 14 LOGO FX -->
+    <div class="dock-tab-pane hidden" id="tab-3d-fx">
+      <div class="dock-row">
+        <div class="control-group">
+          <button class="pill-btn resolume-pill" id="toggle-3d-btn" title="Enable Real WebGL Beveled 3D Mesh (E)">🧊 3D Mesh: OFF</button>
+        </div>
+
+        <div class="control-group">
+          <span class="group-label">12 PBR MATS</span>
+          <div class="btn-group" id="mat-3d-buttons">
+            <button class="pill-btn active" data-mat="chrome">Liquid Chrome</button>
+            <button class="pill-btn" data-mat="gold">24K Gold</button>
+            <button class="pill-btn" data-mat="steel">Brushed Steel</button>
+            <button class="pill-btn" data-mat="obsidian">Obsidian Neon</button>
+            <button class="pill-btn" data-mat="rosegold">Rose Gold</button>
+            <button class="pill-btn" data-mat="glass">Cyber Glass</button>
+            <button class="pill-btn" data-mat="holo">Iridescent</button>
+            <button class="pill-btn" data-mat="mercury">Dark Mercury</button>
+            <button class="pill-btn" data-mat="carbon">Carbon Gold</button>
+            <button class="pill-btn" data-mat="clay">Matte Clay</button>
+            <button class="pill-btn" data-mat="neon">Neon LED</button>
+            <button class="pill-btn" data-mat="wire">3D Wireframe</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="dock-row">
+        <div class="control-group">
+          <span class="group-label">11 MOTIONS</span>
+          <div class="btn-group" id="motion-3d-buttons">
+            <button class="pill-btn active" data-motion="showcase" title="Cinematic Slow Hero Sweep (Always Readable)">Hero Showcase</button>
+            <button class="pill-btn" data-motion="spin360" title="Full 360° Y-Axis Turntable">360° Spin</button>
+            <button class="pill-btn" data-motion="pendulum" title="Figure-8 3D Orbit">Orbit Sway</button>
+            <button class="pill-btn" data-motion="tumble" title="Full X/Y/Z Zero-G Rotation">3D Tumble</button>
+            <button class="pill-btn" data-motion="flipx" title="Vertical 360° Coin Backflip">Coin Flip X</button>
+            <button class="pill-btn" data-motion="roll" title="Pendulum Tilt &amp; Z-Roll">Tilt Roll</button>
+            <button class="pill-btn" data-motion="zerog" title="Organic Floating Drift in 3D Space">Zero-G Drift</button>
+            <button class="pill-btn" data-motion="wave" title="Blender Wave Modifier Rippling Through 3D Mesh">3D Wave Mesh</button>
+            <button class="pill-btn" data-motion="dolly" title="Camera Z-Depth Bass Zoom">Bass Dolly</button>
+            <button class="pill-btn" data-motion="beatflip" title="Snaps 180° on Bass Kick">Beat Flip</button>
+            <button class="pill-btn" data-motion="manual" title="Click &amp; Drag on Screen to Aim 3D Angle">Mouse Drag</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <div class="slider-wrap" title="3D Extrusion Depth">
+            <span class="mini-label">Depth</span>
+            <input type="range" id="depth-3d-slider" min="15" max="220" value="95" />
+          </div>
+          <div class="slider-wrap" title="3D Motion Speed (0 = Frozen, 1-15 = Ultra-Slow Cinematic)">
+            <span class="mini-label">Speed <strong id="speed-3d-val">20%</strong></span>
+            <input type="range" id="speed-3d-slider" min="0" max="100" step="1" value="20" />
+          </div>
+        </div>
+      </div>
+
+      <div class="dock-row">
+        <div class="control-group">
+          <span class="group-label">LOGO FX</span>
+          <div class="btn-group">
+            <button class="pill-btn active" id="fx-pulse-btn">Pulse</button>
+            <button class="pill-btn" id="fx-rgb-btn">RGB Split</button>
+            <button class="pill-btn active" id="fx-glow-btn">Glow</button>
+            <button class="pill-btn" id="fx-echo-btn">Echo Zoom</button>
+            <button class="pill-btn" id="fx-laser-btn">Laser Scan</button>
+            <button class="pill-btn" id="fx-pixel-btn">Pixel Mosaic</button>
+            <button class="pill-btn" id="fx-mirror-btn">Mirror Split</button>
+            <button class="pill-btn" id="fx-spin2d-btn">2D Spin</button>
+            <button class="pill-btn" id="fx-tilt-btn">2D Sway</button>
+            <button class="pill-btn" id="fx-shake-btn">Bass Shake</button>
+            <button class="pill-btn" id="fx-strobe-btn">Strobe</button>
+            <button class="pill-btn" id="fx-outline-btn">2D Outline</button>
+            <button class="pill-btn" id="fx-float-btn">Float</button>
+            <button class="pill-btn" id="fx-glitch-btn">Glitch</button>
+            <div class="slider-wrap" title="Logo Scale">
+              <span class="mini-label">Size</span>
+              <input type="range" id="logo-size-slider" min="15" max="90" value="46" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TAB 3: AUDIO PLAYER, BPM & QUICK LYRICS (WITH EXPLICIT LOGO ON/OFF) -->
+    <div class="dock-tab-pane hidden" id="tab-audio-lyrics">
+      <div class="dock-row">
+        <div class="control-group">
+          <span class="group-label">LOGO</span>
+          <div class="btn-group">
+            <button class="pill-btn active" id="dock-logo-vis-btn" title="Turn Logo ON or OFF for Pure Lyrics / Background Mode (V)">👁 Logo: ON</button>
+            <button class="pill-btn" id="drop-logo-dock-btn">📁 Change Logo</button>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="group-label">BPM</span>
+          <div class="btn-group">
+            <button class="pill-btn" id="tap-btn" title="Tap Tempo (T)">Tap BPM</button>
+            <div class="slider-wrap" title="Adjust BPM">
+              <input type="range" id="bpm-slider" min="70" max="180" value="128" />
+            </div>
+          </div>
+        </div>
+
+        <div class="control-group">
+          <span class="group-label">SONG &amp; LYRICS</span>
+          <div class="btn-group">
+            <button class="pill-btn active" id="dock-load-audio-btn">🎵 Load Audio</button>
+            <button class="pill-btn" id="dock-play-audio-btn" disabled>▶ Play</button>
+            <button class="pill-btn resolume-pill" id="dock-open-lyrics-btn">✍️ Lyric Editor &amp; Timing</button>
+            <button class="pill-btn" id="dock-prev-lyric-btn" title="Previous Lyric Line (Up Arrow)">◀ Prev</button>
+            <button class="pill-btn active" id="dock-next-lyric-btn" title="Trigger Next Lyric Line (Down Arrow)">Next Line ▶</button>
+            <button class="pill-btn" id="dock-clear-lyric-btn" title="Clear Active Lyric">Clear</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal hint when HUD is manually hidden -->
+  <div id="hud-hint" class="hidden"><strong>H</strong> Controls • <strong>E</strong> 3D Mode • <strong>V</strong> Logo ON/OFF • <strong>Y</strong> Lyric Studio • <strong>↑/↓</strong> Lyrics • <strong>D</strong> Download</div>
+
+  <script src="webgl3d.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
